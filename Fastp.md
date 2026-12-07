@@ -1,33 +1,61 @@
-make directory in 00_impute_samples 
-```
-mkdir 00_fastp
-cd 00_fastp
-```
-Run all files through fastp 
-```
-for R1 in ../*_R1_001.fastq.gz
-do
-    basename=$(echo "$R1" | sed 's/_R1_001.fastq.gz//')
-    echo $R1
-    echo $basename
+sbatch script for fast p: 
 
+```
+!/bin/bash
+#SBATCH --job-name=fastplong
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=10
+#SBATCH --account=ACF-UTK0171
+#SBATCH --partition=condo-trowan1
+#SBATCH --qos=condo
+#SBATCH --time=24:00:00
+#SBATCH --error=job.e%J
+#SBATCH --output=job.o%J
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --mail-user=epolloc3@vols.utk.edu
 
-    fastp   --in1 ${basename}_R1_001.fastq.gz \
-        --out1 ${basename}_R1.trimmed.fastq.gz \
-        --in2 ${basename}_R2_001.fastq.gz \
-        --out2 ${basename}_R2.trimmed.fastq.gz \
+set -euo pipefail
+
+eval "$(conda shell.bash hook)"
+conda activate rnaseq
+
+export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
+
+OUTDIR="../fastp_out"
+mkdir -p "$OUTDIR"
+
+shopt -s nullglob
+R1_FILES=(../fastq/*_R1_001.fastq.gz)
+
+if (( ${#R1_FILES[@]} == 0 )); then
+    echo "No R1 files found at ../fastq/*_R1_001.fastq.gz" >&2
+    exit 1
+fi
+
+for R1 in "${R1_FILES[@]}"; do
+    prefix="${R1%_R1_001.fastq.gz}"
+    R2="${prefix}_R2_001.fastq.gz"
+    sample="$(basename "$prefix")"
+
+    if [[ ! -f "$R2" ]]; then
+        echo "Matching R2 file not found: $R2" >&2
+        exit 1
+    fi
+
+    fastp \
+	--in1 "$R1" \
+        --out1 "$OUTDIR/${sample}_R1.trimmed.fastq.gz" \
+        --in2 "$R2" \
+        --out2 "$OUTDIR/${sample}_R2.trimmed.fastq.gz" \
         --detect_adapter_for_pe \
-        --thread 2 \
-        --json ${basename}.fastp.json \
-        --html ${basename}.fastp.html
-    
+        --thread "$SLURM_CPUS_PER_TASK" \
+        --json "$OUTDIR/${sample}.fastp.json" \
+        --html "$OUTDIR/${sample}.fastp.html"
 done
-```
-this will output json files. symbolically link them to our 00_fastp directory
 
 ```
-cd 00_fastp
-ln -s ../*json 
+```
+cd fastp_out
 ```
 now run multiqc on those files
 ```
